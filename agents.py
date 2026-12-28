@@ -86,15 +86,9 @@ builder.add_edge("case_for", END)
 builder.add_edge("case_against", END)
 graph = builder.compile()
 
-
-
-
-
 if __name__ == "__main__":
     idea = input("Startup idea: ").strip()
     if idea:
         result = graph.invoke({"question": idea})
         print("\nCASE FOR\n", result["case_for"])
         print("\nCASE AGAINST\n", result["case_against"])
-
-
