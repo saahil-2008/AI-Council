@@ -72,10 +72,10 @@ Otherwise give a final verdict based on the evidence and remaining gaps.
 
 def get_model():
     return init_chat_model(
-        "deepseek-v4.1-flash",
+        "gemini-3.5-flash-lite",
         model_provider="openai",
-        base_url="https://agentrouter.org/v1",
-        api_key=os.environ["AGENTROUTER_API_KEY"],
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+        api_key=os.environ["GEMINI_API_KEY"],
     )
 
 # NODES

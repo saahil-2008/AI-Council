@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>AI Council</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 36' fill='none' stroke='%23ddd8ce' stroke-width='2'%3E%3Cg transform='rotate(-30 22 18)'%3E%3Cellipse cx='21' cy='15' rx='18' ry='9'/%3E%3Cellipse cx='23' cy='21' rx='18' ry='9'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme:dark;
+  --ink:#0d0e10; --paper:#f7f5f1; --cream:#f2ead9; --muted:#b7b6b4; --line:#ffffff43;
+  --sage:#a1edc0; --coral:#ff9077;
+  --serif:Georgia,"Times New Roman",serif;
+  --sans: -apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",sans-serif;
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body {margin:0;background:var(--ink);color:var(--paper);font:16px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+button,textarea {color:inherit;font:inherit}
+button {display:inline-flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;border:0;background:none;padding:0;transition:background .18s,color .18s,transform .18s}
+button:active:not(:disabled) {transform:scale(.975)}
+button:focus-visible,summary:focus-visible {outline:2px solid var(--sage);outline-offset:4px}
+button:disabled {cursor:default}
+svg {flex:none;display:block;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+h1,h2,p {margin:0}
+h1,h2 {font-weight:400}
+.sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+header {margin:0 3.7%;height:72px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0}
+.logo {width:54px;height:42px;stroke-width:1.1}
+nav,.actions {display:flex;align-items:center;gap:clamp(18px,3.3vw,38px)}
+nav button,.actions button,.subtle {font-size:18px;font-weight:450;min-height:37px}
+.history {gap:12px}
+.history svg {width:25px;height:25px;stroke-width:1.25}
+.history:hover,.subtle:hover,summary:hover {color:white}
+.pill,.send {color:#161617;background:var(--cream);border-radius:40px;font-weight:600}
+.pill {padding:0 17px 1px;font-size:17px}
+.pill svg {width:18px}
+.pill:hover,.send:hover:enabled {background:#fff}
+.subtle {color:var(--muted)}
+#compose {min-height:calc(100svh - 72px);display:grid;place-items:center;padding:32px 22px max(74px,12svh)}
+.intro {width:min(100%,77.5vw,872px);text-align:center;animation:arrive .48s ease-out}
+.orbit {overflow:visible;width:136px;height:auto;color:#f5f2ee;stroke-width:1.45;margin:0 auto 9px}
+.orbit .turn {transform-origin:68px 47px;animation:drift 14s ease-in-out infinite alternate}
+.intro h1 {font:400 clamp(43px,5.5vw,58px)/1.1 var(--serif);letter-spacing:-.025em}
+form {position:relative;display:flex;align-items:flex-end;gap:12px;background:linear-gradient(115deg,#1b1c1e,#1a1b1d);border:1px solid #ffffff52;border-radius:17px;margin-top:clamp(36px,7vh,60px);padding:18px 21px 20px 25px;box-shadow:0 1px 0 #ffffff05 inset;transition:border-color .25s,box-shadow .25s}
+form:focus-within {border-color:#e5dbc673;box-shadow:0 10px 44px #0003,0 0 0 3px #e5dbc608}
+textarea {display:block;flex:1;min-width:0;resize:none;outline:none;border:0;padding:0;background:none;font-size:21px;line-height:1.5;height:clamp(106px,19.2svh,156px);max-height:max(106px,34svh);scrollbar-width:thin}
+textarea::placeholder {color:#c2c1c1;opacity:1}
+.send {width:44px;height:44px;flex:none}
+.send svg {width:28px;height:28px;stroke-width:2}
+.send:enabled:hover {transform:translateY(-2px)}
+.send:disabled {color:#252522}
+#debate {width:min(1220px,92%);margin:0 auto;padding:clamp(44px,7.5vh,82px) 0 84px}
+.enter {animation:arrive .38s ease-out}
+.meta {display:flex;align-items:center;justify-content:center;gap:14px;font-size:21px;color:var(--sage);font-weight:450;min-height:24px}
+.meta::before {content:"";width:8px;height:8px;background:var(--sage);border-radius:50%}
+.waiting .meta::before {animation:breathe 1.8s ease-in-out infinite}
+.failed .meta {color:var(--coral)}
+.failed .meta::before {background:var(--coral)}
+#question {outline:none;text-align:center;font:400 clamp(35px,4.54vw,56px)/1.18 var(--serif);letter-spacing:-.02em;margin:22px auto clamp(42px,7.1vh,74px);max-width:1040px;text-wrap:balance}
+#question.long {font-size:clamp(25px,2.5vw,35px);line-height:1.35;text-wrap:pretty}
+.copy {white-space:pre-wrap;overflow-wrap:anywhere}
+.columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0 3.3%;margin-bottom:clamp(34px,6vh,60px)}
+.side {padding:0 clamp(30px,5.3vw,70px) 8px 0;color:var(--sage)}
+.side+.side {padding:0 0 8px clamp(30px,6.7vw,80px);border-left:1px solid var(--line);color:var(--coral)}
+.label {font:600 19px/1.45 var(--sans);letter-spacing:.085em;text-transform:uppercase;display:flex;align-items:center;gap:17px}
+.label svg {width:34px;height:34px}
+.score {font-size:inherit;font-variant-numeric:tabular-nums;letter-spacing:0;margin-left:2px;font-weight:600}
+.argument {font:400 clamp(23px,3vw,33px)/1.29 var(--serif);letter-spacing:-.009em;color:var(--paper);margin:18px 0 4px}
+.argument.long,.past .argument {font-size:20px;line-height:1.58;letter-spacing:0}
+.judge {background:#202022;border-radius:13px;padding:21px 3.5%;display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px 3.5%;align-items:center}
+.judge .label {color:#e8caf6;letter-spacing:.085em;font-size:17px;min-height:28px}
+.judge svg {width:35px;height:32px;stroke-width:1.35}
+.ruling {font:400 clamp(19px,2.15vw,23px)/1.47 var(--serif)}
+.ruling strong {font-weight:inherit}
+#verdict {padding:34px 3% 0}
+#verdict .label {color:#c3c2bd;font-size:15px}
+#verdict p {font:400 clamp(21px,1.8vw,26px)/1.5 var(--serif);letter-spacing:-.015em;margin-top:12px}
+details {margin:30px 0 0}
+summary {display:flex;align-items:center;gap:14px;color:var(--muted);cursor:pointer;list-style:none;padding:20px 4px;font-size:20px;width:fit-content}
+summary::-webkit-details-marker {display:none}
+summary svg:last-child {transition:transform .2s;width:24px}
+details[open]>summary svg:last-child {transform:rotate(180deg)}
+.past {padding:20px 0 28px}
+.past+.past {border-top:1px solid var(--line)}
+.past>h2 {font:400 27px var(--serif);padding:0 3% 26px;letter-spacing:-.03em}
+.past .columns {margin-bottom:28px}
+.skeleton {display:grid;gap:13px;margin:28px 0 10px}
+.skeleton i {height:12px;border-radius:8px;background:linear-gradient(105deg,#ffffff10 20%,#ffffff20 50%,#ffffff10 80%);background-size:240% 100%;animation:sweep 3s linear infinite}
+.skeleton i:nth-child(2) {width:90%}
+.skeleton i:nth-child(3) {width:66%}
+.side+.side i:nth-child(2) {width:96%}
+.side+.side i:nth-child(3) {width:52%}
+.judge .skeleton {margin:0;align-self:center;width:78%}
+.actions {justify-content:center;margin-top:26px}
+#error {text-align:center;margin:0 auto;max-width:530px;color:#c4c3c1}
+#error a {color:var(--paper);text-underline-offset:4px}
+dialog {border:1px solid var(--line);border-radius:22px;background:#1c1c1e;color:var(--paper);width:min(510px,92vw);padding:24px;box-shadow:0 24px 90px #0008;max-height:78svh}
+dialog::backdrop {background:#0009;backdrop-filter:blur(5px)}
+dialog[open] {animation:arrive .22s ease-out}
+.dialogHead,.entry {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dialogHead {margin-bottom:15px}
+.dialogHead h2 {font:30px var(--serif);letter-spacing:-.035em}
+.icon {color:#b7b7b8;width:40px;height:40px;border-radius:50%;flex:none}
+.icon:hover,.open:hover {color:white;background:#ffffff0a}
+#list {max-height:46svh;overflow:auto}
+.entry {border-top:1px solid var(--line);padding:7px 0}
+.open {padding:9px;min-width:0;flex:1;text-align:left;align-items:start;flex-direction:column;gap:4px;border-radius:10px}
+.open span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
+.open small,#empty,#storageNote {color:var(--muted);font-size:14px}
+#empty {padding:30px 0;text-align:center}
+#storageNote {margin-top:14px}
+@keyframes arrive {from {opacity:0;transform:translateY(6px)} to {opacity:1;transform:none}}
+@keyframes drift {to {transform:rotate(7deg)}}
+@keyframes sweep {from {background-position:170% 0} to {background-position:-70% 0}}
+@keyframes breathe {50% {opacity:.45;box-shadow:0 0 0 5px #91dfbd12}}
+@media(max-width:940px) {
+  .label {font-size:15px;gap:12px}
+  .label svg {width:28px;height:28px}
+  .intro {width:87vw}
+  .judge .label {font-size:14px}
+}
+@media(max-width:800px) {
+  .judge {grid-template-columns:1fr;gap:10px;padding:21px}
+  .columns {padding:0 1%}
+  .label {font-size:12px;gap:8px}
+}
+@media(max-width:680px) {
+  header {height:66px;margin:0 17px}
+  .intro {width:100%}
+  .history svg {width:19px}
+  .history {gap:7px}
+  .label,.judge .label {font-size:14px;gap:11px}
+  .label svg {width:25px;height:25px}
+  summary {font-size:16px}
+  .judge {padding:18px}
+  .logo {width:38px}
+  nav button,.pill {font-size:14px;gap:7px;min-height:38px}
+  .pill {padding:0 14px 1px}
+  nav svg {width:18px}
+  #compose {min-height:calc(100svh - 66px);padding:32px 16px max(64px,14svh)}
+  .orbit {width:104px;margin-bottom:14px}
+  form {margin-top:32px;border-radius:15px;padding:14px 13px 13px 18px;gap:0;display:block}
+  textarea {width:100%;font-size:16px;height:69px;padding-right:4px}
+  .send {margin-left:auto;display:flex;width:41px;height:41px}
+  #debate {width:auto;margin:0 21px;padding:38px 0 48px}
+  .meta {font-size:14px}
+  #question {font-size:clamp(29px,7.4vw,37px);margin:13px 0 35px}
+  .columns {grid-template-columns:minmax(0,1fr);margin-bottom:27px;padding:0}
+  .side {padding:0 0 23px}
+  .side+.side {border-left:none;border-top:1px solid var(--line);padding:23px 0 0}
+  .argument,.argument.long,.past .argument {font-size:21px;margin:13px 0 0;line-height:1.48}
+  .argument.long,.past .argument {font-size:19px}
+  .ruling {font-size:19px}
+  #verdict {padding:27px 0 0}
+  summary,.past>h2 {padding-left:0}
+  .skeleton {margin:19px 0 4px;gap:10px}
+  .skeleton i {height:10px}
+  .judge .skeleton {margin:5px 0}
+}
+@media(max-height:520px) and (orientation:landscape) {
+  #compose {padding:24px}
+  .orbit {display:none}
+  form {margin-top:24px}
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0">
+  <defs>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.4"/><path d="M12 6.7V12l3.8 2.3"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></symbol>
+    <symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="positive" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 12h10m-5-5v10"/></symbol>
+    <symbol id="negative" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 12h10"/></symbol>
+    <symbol id="scales" viewBox="0 0 26 24"><path d="M13 5.5V22m-4 0h8M3 5h8.4m3.2 0H23M5.5 5l-4 10h8zm15 0-4 10h8zM1.5 15q4 6 8 0m7 0q4 6 8 0"/><circle cx="13" cy="4" r="1.6"/></symbol>
+  </defs>
+</svg>
+<header>
+  <svg class="logo" viewBox="0 0 52 42" role="img" aria-label="AI Council">
+    <ellipse cx="26" cy="22" rx="26" ry="9" transform="rotate(-21 26 22)"/><ellipse cx="26" cy="21" rx="23" ry="9" transform="rotate(-43 26 21)"/>
+  </svg>
+  <nav aria-label="Debates">
+    <button id="history" class="history" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#clock"/></svg>History</button>
+    <button id="new" class="pill"><svg aria-hidden="true"><use href="#plus"/></svg>New debate</button>
+  </nav>
+</header>
+<main>
+  <section id="compose" aria-labelledby="title">
+    <div class="intro">
+      <svg class="orbit" viewBox="0 0 136 94" aria-hidden="true">
+        <ellipse cx="68" cy="51" rx="63" ry="24"/>
+        <g class="turn"><ellipse cx="67" cy="47" rx="61" ry="23" transform="rotate(-39 67 47)"/></g>
+      </svg>
+      <h1 id="title">AI Council</h1>
+      <form id="form">
+        <label class="sr" for="prompt">What idea would you like to debate?</label>
+        <textarea id="prompt" rows="2" placeholder="What idea would you like to debate?" aria-describedby="keys" required></textarea>
+        <span class="sr" id="keys">Enter to submit. Shift and Enter for a new line.</span>
+        <button type="submit" class="send" title="Start debate" aria-label="Start debate" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M4.5 11.5 12 4l7.5 7.5"/></svg>
+        </button>
+      </form>
+    </div>
+  </section>
+  <section id="debate" aria-labelledby="question" hidden>
+    <div id="status" class="meta"></div>
+    <h1 id="question" class="copy" tabindex="-1" dir="auto"></h1>
+    <div id="latest"></div>
+    <section id="verdict" hidden><h2 class="label">Final verdict</h2><p class="copy" dir="auto"></p></section>
+    <details id="earlier" hidden>
+      <summary>Previous rounds<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary>
+      <div id="rounds"></div>
+    </details>
+    <div id="cancelRow" class="actions" hidden><button class="subtle" id="cancel"><svg aria-hidden="true"><use href="#x"/></svg>Cancel</button></div>
+    <div id="error" hidden>
+      <p id="reason"></p>
+      <div class="actions"><button id="edit" class="subtle">Edit question</button><button id="retry" class="pill">Retry</button></div>
+    </div>
+  </section>
+  <p id="announce" role="status" class="sr"></p>
+</main>
+<dialog id="library" aria-labelledby="historyTitle">
+  <div class="dialogHead"><h2 id="historyTitle">History</h2><button id="close" aria-label="Close history" class="icon"><svg aria-hidden="true"><use href="#x"/></svg></button></div>
+  <div id="list"></div>
+  <p id="empty">No completed debates yet.</p>
+  <p id="storageNote" hidden>History is only available in this tab.</p>
+</dialog>
+<template id="round">
+  <div class="columns">
+    <section class="side">
+      <h2 class="label"><svg aria-hidden="true"><use href="#positive"/></svg>Advocate<span class="score"></span></h2>
+      <p class="argument copy" dir="auto"></p>
+    </section>
+    <section class="side">
+      <h2 class="label"><svg aria-hidden="true"><use href="#negative"/></svg>Challenger<span class="score"></span></h2>
+      <p class="argument copy" dir="auto"></p>
+    </section>
+  </div>
+  <section class="judge">
+    <h2 class="label"><svg aria-hidden="true"><use href="#scales"/></svg>Judge’s ruling</h2>
+    <p class="ruling copy" dir="auto"></p>
+  </section>
+</template>
+<script>
+'use strict';
+const $ = selector => document.querySelector(selector);
+const input = $('#prompt'), debate = $('#debate'), library = $('#library');
+const localFile = location.protocol === 'file:';
+const endpoint = localFile ? 'http://127.0.0.1:8000/debate' : '/debate';
+const storageKey = 'ai-council.history.v1';
+let records = [], controller = null, question = '';
+
+function valid(data) {
+  const string = value => typeof value === 'string';
+  return data && Number.isInteger(data.score_for) && Number.isInteger(data.score_against)
+    && string(data.verdict) && Array.isArray(data.rulings)
+    && (data.rulings.length > 0 || data.verdict.trim().length > 0)
+    && data.rulings.every(r => r && [r.for, r.against, r.winner, r.reason].every(string)
+      && r.for.trim() && r.against.trim());
+}
+try {
+  records = JSON.parse(localStorage.getItem(storageKey) || '[]')
+    .filter(item => item && typeof item.prompt === 'string' && Number.isFinite(item.time)
+      && Math.abs(item.time) < 8.64e15 && valid(item.data)).slice(0,30);
+} catch { $('#storageNote').hidden = false; }
+
+function persist() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(records));
+    $('#storageNote').hidden = true;
+  } catch { $('#storageNote').hidden = false; }
+}
+function openHistory() {
+  const list = $('#list');
+  list.replaceChildren();
+  $('#empty').hidden = records.length > 0;
+  records.forEach((item, index) => {
+    const entry = document.createElement('div');
+    entry.className = 'entry';
+    const open = document.createElement('button');
+    open.className = 'open';
+    const title = document.createElement('span');
+    title.dir = 'auto';
+    title.textContent = item.prompt;
+    open.title = item.prompt;
+    const date = document.createElement('small');
+    date.textContent = new Date(item.time).toLocaleString(undefined, {dateStyle:'medium', timeStyle:'short'});
+    open.append(title,date);
+    open.onclick = () => {
+      library.close();
+      stopWaiting();
+      question = item.prompt;
+      show('complete',item.data);
+    };
+    const remove = $('#close').cloneNode(true);
+    remove.removeAttribute('id');
+    remove.title = 'Delete debate';
+    remove.setAttribute('aria-label','Delete debate: ' + item.prompt.slice(0,80));
+    remove.onclick = () => {
+      records.splice(index,1);
+      persist();
+      openHistory();
+      (list.children[index]?.lastChild || list.lastChild?.lastChild || $('#close')).focus();
+    };
+    entry.append(open,remove);
+    list.append(entry);
+  });
+  if (!library.open) library.showModal();
+}
+$('#history').onclick = openHistory;
+$('#close').onclick = () => library.close();
+library.onclick = e => {
+  if (e.target !== library) return;
+  const b = library.getBoundingClientRect();
+  if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) library.close();
+};
+
+function updateInput() {
+  $('.send').disabled = !input.value.trim();
+  input.style.height = '';
+  input.style.height = Math.max(input.clientHeight, input.scrollHeight) + 'px';
+}
+input.oninput = updateInput;
+input.onkeydown = e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+    e.preventDefault();
+    if (input.value.trim() && !e.repeat) $('#form').requestSubmit();
+  }
+};
+window.addEventListener('resize',() => { if (!$('#compose').hidden) updateInput(); });
+function stopWaiting() {
+  controller?.abort();
+  controller = null;
+}
+function compose(value) {
+  stopWaiting();
+  debate.hidden = true;
+  $('#compose').hidden = false;
+  $('#announce').textContent = '';
+  input.value = value;
+  updateInput();
+  window.scrollTo(0,0);
+  input.focus({preventScroll:true});
+  input.setSelectionRange(value.length,value.length);
+}
+$('#new').onclick = () => compose('');
+$('#cancel').onclick = $('#edit').onclick = () => compose(question);
+$('#retry').onclick = submit;
+$('#form').onsubmit = e => {
+  e.preventDefault();
+  if (!input.value.trim() || controller) return;
+  question = input.value.trim();
+  submit();
+};
+
+function resultLabel(value) {
+  const labels = new Map([
+    ['for','Point to the Advocate.'],['advocate','Point to the Advocate.'],
+    ['against','Point to the Challenger.'],['challenger','Point to the Challenger.'],
+    ['none','No point.'],['neither','No point.'],['tie','Tie.'],['draw','Draw.']
+  ]);
+  return labels.get(value.trim().toLowerCase()) ?? value.trim();
+}
+function roundView(r, scores) {
+  const view = $('#round').content.cloneNode(true);
+  if (scores) {
+    view.querySelectorAll('.score').forEach((el,i) => {
+      el.textContent = [scores.score_for,scores.score_against][i];
+      el.setAttribute('aria-label','Score ' + el.textContent);
+    });
+  }
+  if (!r) {
+    for (const el of view.querySelectorAll('.argument,.ruling')) {
+      const bars = document.createElement('div');
+      bars.className = 'skeleton';
+      bars.setAttribute('aria-hidden','true');
+      const n = el.classList.contains('argument') ? 3 : 1;
+      for (let i=0; i<n; i++) bars.append(document.createElement('i'));
+      el.replaceWith(bars);
+    }
+    return view;
+  }
+  view.querySelectorAll('.argument').forEach((el,i) => {
+    el.textContent = [r.for,r.against][i].trim();
+    el.classList.toggle('long',el.textContent.length > 210);
+  });
+  const win = document.createElement('strong');
+  win.textContent = resultLabel(r.winner);
+  const ruling = view.querySelector('.ruling');
+  ruling.append(win,win.textContent && r.reason.trim() ? ' ' : '',r.reason.trim());
+  if (!ruling.textContent) view.querySelector('.judge').remove();
+  return view;
+}
+function show(state,data,message) {
+  const waiting = state === 'waiting', failed = state === 'failed';
+  const count = data?.rulings.length || 0;
+  const first = debate.hidden;
+  debate.hidden = false;
+  $('#compose').hidden = true;
+  debate.className = state + (first ? ' enter' : '');
+  const title = $('#question');
+  title.textContent = question;
+  title.classList.toggle('long', question.length > 125 || question.split('\n').length > 3);
+  $('#status').textContent = waiting ? 'Awaiting the council' : failed ? 'Debate unavailable'
+    : count ? 'Debate complete  ·  Round ' + count : 'Debate complete';
+  $('#announce').textContent = waiting ? 'Awaiting the council' : failed ? message : 'Debate complete';
+  $('#cancelRow').hidden = !waiting;
+  $('#error').hidden = !failed;
+  $('#reason').textContent = message || '';
+  if (failed && localFile) {
+    const link = document.createElement('a');
+    link.href = 'http://127.0.0.1:8765/';
+    link.textContent = 'open the local app';
+    $('#reason').append(' Run Start Council.cmd, then ',link,'.');
+  }
+  $('#latest').replaceChildren();
+  $('#latest').setAttribute('aria-busy',String(waiting));
+  if (waiting) $('#latest').append(roundView());
+  if (count) $('#latest').append(roundView(data.rulings[count-1],data));
+  $('#verdict').hidden = !data?.verdict.trim();
+  $('#verdict p').textContent = data?.verdict.trim() || '';
+  $('#earlier').open = false;
+  $('#earlier').hidden = count < 2;
+  const rounds = $('#rounds');
+  rounds.replaceChildren();
+  for (let i=count-2; i>=0; i--) {
+    const past = document.createElement('article');
+    past.className = 'past';
+    const label = document.createElement('h2');
+    label.textContent = 'Round ' + (i+1);
+    past.append(label,roundView(data.rulings[i]));
+    rounds.append(past);
+  }
+  if (!library.open) title.focus({preventScroll:true});
+  window.scrollTo(0,0);
+}
+async function submit() {
+  if (controller || !question) return;
+  const request = new AbortController();
+  controller = request;
+  show('waiting');
+  let message = 'Couldn’t reach the council. Check that the server is running.';
+  try {
+    const response = await fetch(endpoint,{
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({conflict:question}), signal:request.signal,
+      credentials:'omit', redirect:'error'
+    });
+    if (controller !== request) return;
+    if (!response.ok) {
+      if (response.status === 504) message = 'The council took too long to respond.';
+      else if (response.status === 422) message = 'The council couldn’t accept this question.';
+      else if (response.status !== 502) message = 'The debate couldn’t be completed (HTTP ' + response.status + ').';
+      show('failed',null,message);
+      return;
+    }
+    message = 'The council returned an incomplete response.';
+    const data = await response.json();
+    if (controller !== request) return;
+    if (!valid(data)) { show('failed',null,message); return; }
+    records.unshift({prompt:question, time:Date.now(), data});
+    records.length = Math.min(records.length,30);
+    persist();
+    show('complete',data);
+  } catch {
+    if (controller === request) show('failed',null,message);
+  } finally {
+    if (controller === request) controller = null;
+  }
+}
+updateInput();
+</script>
+</body>
+</html>
