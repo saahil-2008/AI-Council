@@ -112,7 +112,17 @@ def judge(state: JudgeState):
         ("system", JUDGE_PROMPT),
         ("human", json.dumps(exchange, ensure_ascii=False)),
     ])
-    result = json.loads(reply.text)
+    raw = (reply.text or "").strip()
+    if raw.startswith("```"):
+        lines = raw.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        raw = "\n".join(lines).strip()
+    if not raw:
+        raise ValueError("The judge returned an empty response.")
+    result = json.loads(raw)
     if not isinstance(result, dict):
         raise ValueError("The judge must return a JSON object.")
 
@@ -134,7 +144,7 @@ def judge(state: JudgeState):
     elif winner == "against":
         score_against += 1
 
-        ruling = {
+    ruling = {
         "for": state["case_for"],
         "against": state["case_against"],
         "winner": winner,

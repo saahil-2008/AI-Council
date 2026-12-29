@@ -38,7 +38,7 @@ class Frontend(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed():
             return
-        if self.path.split("?", 1)[0] not in ("/", "/index.html"):
+        if self.path.split("?", 1)[0] not in ("/", "/index.html", "/debate"):
             self.reply(404)
             return
         self.reply(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")

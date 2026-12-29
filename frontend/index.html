@@ -95,6 +95,7 @@ details[open]>summary svg:last-child {transform:rotate(180deg)}
 .side+.side i:nth-child(3) {width:52%}
 .judge .skeleton {margin:0;align-self:center;width:78%}
 .actions {justify-content:center;margin-top:26px}
+.empty .argument,.empty .ruling {color:var(--muted)}
 #error {text-align:center;margin:0 auto;max-width:530px;color:#c4c3c1}
 #error a {color:var(--paper);text-underline-offset:4px}
 dialog {border:1px solid var(--line);border-radius:22px;background:#1c1c1e;color:var(--paper);width:min(510px,92vw);padding:24px;box-shadow:0 24px 90px #0008;max-height:78svh}
@@ -217,6 +218,7 @@ dialog[open] {animation:arrive .22s ease-out}
       <summary>Previous rounds<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary>
       <div id="rounds"></div>
     </details>
+    <div id="askRow" class="actions" hidden><button class="pill" id="ask">Ask a question</button></div>
     <div id="cancelRow" class="actions" hidden><button class="subtle" id="cancel"><svg aria-hidden="true"><use href="#x"/></svg>Cancel</button></div>
     <div id="error" hidden>
       <p id="reason"></p>
@@ -295,6 +297,7 @@ function openHistory() {
     open.onclick = () => {
       library.close();
       stopWaiting();
+      navigate('/debate', {recordTime:item.time});
       question = item.prompt;
       show('complete',item.data);
     };
@@ -338,8 +341,36 @@ function stopWaiting() {
   controller?.abort();
   controller = null;
 }
+// URLs describe the screen. Debate text stays out of the address bar.
+function navigate(path, state = {}) {
+  if (localFile) return;
+  if (location.pathname === path) history.replaceState(state, '', path);
+  else history.pushState(state, '', path);
+}
+
+function restoreScreen() {
+  stopWaiting();
+  if (location.pathname !== '/debate') {
+    compose(input.value);
+    return;
+  }
+
+  // Opening the URL directly uses the latest saved result. Never repeat a POST.
+  const id = history.state?.recordTime;
+  const saved = id === undefined ? records[0] : records.find(item => item.time === id);
+  question = saved?.prompt || '';
+  if (saved) {
+    history.replaceState({recordTime:saved.time}, '', '/debate');
+    show('complete', saved.data);
+  } else {
+    show('empty');
+  }
+}
+
 function compose(value) {
   stopWaiting();
+  navigate('/');
+  document.title = 'AI Council';
   debate.hidden = true;
   $('#compose').hidden = false;
   $('#announce').textContent = '';
@@ -349,7 +380,7 @@ function compose(value) {
   input.focus({preventScroll:true});
   input.setSelectionRange(value.length,value.length);
 }
-$('#new').onclick = () => compose('');
+$('#ask').onclick = $('#new').onclick = () => compose('');
 $('#cancel').onclick = $('#edit').onclick = () => compose(question);
 $('#retry').onclick = submit;
 $('#form').onsubmit = e => {
@@ -399,17 +430,20 @@ function roundView(r, scores) {
 }
 function show(state,data,message) {
   const waiting = state === 'waiting', failed = state === 'failed';
+  const empty = state === 'empty';
+  document.title = 'Debate · AI Council';
+  $('#askRow').hidden = !empty;
   const count = data?.rulings.length || 0;
   const first = debate.hidden;
   debate.hidden = false;
   $('#compose').hidden = true;
   debate.className = state + (first ? ' enter' : '');
   const title = $('#question');
-  title.textContent = question;
+  title.textContent = empty ? 'No debate yet' : question;
   title.classList.toggle('long', question.length > 125 || question.split('\n').length > 3);
-  $('#status').textContent = waiting ? 'Awaiting the council' : failed ? 'Debate unavailable'
+  $('#status').textContent = empty ? 'Council ready' : waiting ? 'Awaiting the council' : failed ? 'Debate unavailable'
     : count ? 'Debate complete  ·  Round ' + count : 'Debate complete';
-  $('#announce').textContent = waiting ? 'Awaiting the council' : failed ? message : 'Debate complete';
+  $('#announce').textContent = failed ? message : $('#status').textContent;
   $('#cancelRow').hidden = !waiting;
   $('#error').hidden = !failed;
   $('#reason').textContent = message || '';
@@ -421,6 +455,11 @@ function show(state,data,message) {
   }
   $('#latest').replaceChildren();
   $('#latest').setAttribute('aria-busy',String(waiting));
+  if (empty) {
+    const view = $('#round').content.cloneNode(true);
+    for (const el of view.querySelectorAll('.argument,.ruling')) el.textContent = '—';
+    $('#latest').append(view);
+  }
   if (waiting) $('#latest').append(roundView());
   if (count) $('#latest').append(roundView(data.rulings[count-1],data));
   $('#verdict').hidden = !data?.verdict.trim();
@@ -444,6 +483,7 @@ async function submit() {
   if (controller || !question) return;
   const request = new AbortController();
   controller = request;
+  navigate('/debate', {recordTime:null});
   show('waiting');
   let message = 'Couldn’t reach the council. Check that the server is running.';
   try {
@@ -467,6 +507,7 @@ async function submit() {
     records.unshift({prompt:question, time:Date.now(), data});
     records.length = Math.min(records.length,30);
     persist();
+    navigate('/debate', {recordTime:records[0].time});
     show('complete',data);
   } catch {
     if (controller === request) show('failed',null,message);
@@ -474,7 +515,9 @@ async function submit() {
     if (controller === request) controller = null;
   }
 }
-updateInput();
+if (!localFile) window.addEventListener('popstate', restoreScreen);
+if (location.pathname === '/debate') restoreScreen();
+else updateInput();
 </script>
 </body>
 </html>
