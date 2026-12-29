@@ -152,11 +152,13 @@ def after_judge(state: JudgeState):
     return END if state["verdict"] else "case_for"
 
 
-# GRAPH
+#Initializing The Graph
 builder = StateGraph(JudgeState)
 builder.add_node("case_for", case_for)
 builder.add_node("case_against", case_against)
 builder.add_node("judge", judge)
+
+# GRAPH
 builder.add_edge(START, "case_for")
 builder.add_edge("case_for", "case_against")
 builder.add_edge("case_against", "judge")
