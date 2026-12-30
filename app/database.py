@@ -1,9 +1,14 @@
+import os
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
 
-DB_PATH = Path(__file__).resolve().parent / "council.db"
+DB_PATH = (
+    Path("/tmp/council.db")
+    if os.getenv("VERCEL") == "1"
+    else Path(__file__).resolve().parent / "council.db"
+)
 
 
 def get_connection():
