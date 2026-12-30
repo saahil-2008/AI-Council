@@ -571,7 +571,7 @@ async function submit() {
     const response = await fetch(endpoint,{
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({conflict:question}), signal:request.signal,
-      credentials:'omit', redirect:'error'
+      credentials:'same-origin', redirect:'error'
     });
     if (controller !== request) return;
     if (!response.ok) {
