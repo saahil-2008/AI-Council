@@ -1,4 +1,7 @@
+import logging
 import os
+import traceback
+from functools import wraps
 import re
 from urllib.parse import urlsplit
 from pathlib import Path
@@ -15,6 +18,34 @@ from tavily import TavilyClient
 
 
 load_dotenv(Path(__file__).with_name(".env"))
+logger = logging.getLogger(__name__)
+
+
+def log_failure(node, error, *, recovered=False):
+    # Exception text, frame locals and source lines may contain secrets or user input.
+    frames = [
+        f"{Path(frame.f_code.co_filename).name}:{line} in {frame.f_code.co_name}"
+        for frame, line in traceback.walk_tb(error.__traceback__)
+    ]
+    status = getattr(error, "status_code", None)
+    logger.log(
+        logging.WARNING if recovered else logging.ERROR,
+        "AI Council node=%s error=%s http_status=%s recovered=%s trace=%s",
+        node, type(error).__name__, status if isinstance(status, int) else "-",
+        recovered, " -> ".join(frames),
+    )
+
+
+def log_node_errors(node):
+    @wraps(node)
+    def run(state):
+        try:
+            return node(state)
+        except Exception as error:
+            log_failure(node.__name__, error)
+            raise
+
+    return run
 
 
 class Research(TypedDict):
@@ -159,7 +190,8 @@ def search(previous: Research | None, query: str, prefix: str) -> Research:
         response = TavilyClient(api_key=api_key).search(
             query=query, search_depth="basic", max_results=4, include_answer=False
         )
-    except Exception:
+    except Exception as error:
+        log_failure("research_for" if prefix == "F" else "research_against", error, recovered=True)
         notes.append("Web search failed. No evidence added.")
         return updated
 
@@ -183,11 +215,13 @@ def search(previous: Research | None, query: str, prefix: str) -> Research:
     return updated
 
 
+@log_node_errors
 def research_for(state: State):
     topic = state["conflict"][:290]
     return {"for_research": search(None, f"{topic} local demand bookings customer prices competitors", "F")}
 
 
+@log_node_errors
 def research_against(state: State):
     topic = state["conflict"][:290]
     return {"against_research": search(None, f"{topic} local operating costs rent constraints seasonality", "A")}
@@ -205,6 +239,7 @@ def source_context(research: Research):
     return json.dumps({"own_research": research, "search_available": available}, ensure_ascii=False)
 
 
+@log_node_errors
 def case_for(state: JudgeState):
     own = search(state["for_research"], state.get("for_query", ""), "F")
     text = f"Pitch: {state['conflict']}\n{source_context(own)}"
@@ -221,6 +256,7 @@ def case_for(state: JudgeState):
             "messages": [AIMessage(content=point)]}
 
 
+@log_node_errors
 def case_against(state: JudgeState):
     own = search(state["against_research"], state.get("against_query", ""), "A")
     text = f"Pitch: {state['conflict']}\n{source_context(own)}"
@@ -267,6 +303,7 @@ def format_verdict(report: dict, state: JudgeState) -> str:
     return "\n".join(lines)
 
 
+@log_node_errors
 def judge(state: JudgeState):
     history = state["rulings"]
     can_finish = len(history) + 1 >= 5
@@ -336,6 +373,7 @@ def judge(state: JudgeState):
     }
 
 
+@log_node_errors
 def after_judge(state: JudgeState):
     return END if state["verdict"] else "case_for"
 
