@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-labelledby="title desc">
+  <title id="title">AI Council</title>
+  <desc id="desc">The Advocate makes a case, the Challenger responds, and the Judge weighs both arguments.</desc>
+  <defs>
+    <radialGradient id="sky" cx="73%" cy="48%" r="65%">
+      <stop stop-color="#262431"/><stop offset="1" stop-color="#0d0e10"/>
+    </radialGradient>
+    <pattern id="dots" width="23" height="23" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#ede4ff" opacity=".14"/>
+    </pattern>
+    <clipPath id="frame"><rect width="1200" height="340" rx="22"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="340" fill="url(#sky)"/>
+    <rect x="575" width="625" height="340" fill="url(#dots)"/>
+    <g fill="none" stroke="#f2ead9" stroke-width="2" transform="translate(96 76)">
+      <ellipse rx="42" ry="14" transform="rotate(-24)"/>
+      <ellipse rx="40" ry="14" transform="rotate(-47)"/>
+    </g>
+    <text x="53" y="200" fill="#f7f5f1" font-family="Georgia, 'Times New Roman', serif" font-size="95" letter-spacing="-4">AI Council</text>
+    <text x="59" y="255" fill="#d1cbd3" font-family="Arial, sans-serif" font-size="26">A debate about your startup idea</text>
+    <g fill="none" stroke-width="1.5">
+      <ellipse cx="873" cy="170" rx="336" ry="111" transform="rotate(-22 873 170)" stroke="#a1edc0" opacity=".27"/>
+      <ellipse cx="873" cy="170" rx="336" ry="111" transform="rotate(22 873 170)" stroke="#ff9077" opacity=".27"/>
+      <circle cx="873" cy="149" r="115" stroke="#e8caf6" opacity=".28" stroke-dasharray="3 7"/>
+      <path d="M792 91H954M746 121L837 237M1000 121L909 237" stroke="#e8caf6" opacity=".78"/>
+      <path d="M942 85l12 6-12 6M826 233l11 4-1-12M910 225l-1 12 11-4" stroke="#e8caf6"/>
+    </g>
+    <g font-family="Arial, sans-serif" font-size="23" fill="#14151a" stroke-width="1.5">
+      <rect x="592" y="60" width="200" height="62" rx="31" stroke="#a1edc0"/>
+      <rect x="954" y="60" width="220" height="62" rx="31" stroke="#ff9077"/>
+      <rect x="792" y="237" width="162" height="62" rx="31" stroke="#e8caf6"/>
+      <g fill="none" stroke-width="2" stroke-linecap="round">
+        <path d="M619 91h18m-9-9v18" stroke="#a1edc0"/>
+        <path d="M981 91h18" stroke="#ff9077"/>
+        <path d="M820 267l7 7 14-15" stroke="#e8caf6"/>
+      </g>
+      <text x="654" y="99" fill="#a1edc0">Advocate</text>
+      <text x="1014" y="99" fill="#ff9077">Challenger</text>
+      <text x="855" y="276" fill="#e8caf6">Judge</text>
+    </g>
+  </g>
+</svg>
