@@ -1,51 +1,27 @@
-import logging
+import json
 import os
-import traceback
-from functools import wraps
 import re
-from urllib.parse import urlsplit
 from pathlib import Path
-from typing import Annotated, List
+from typing import Annotated
+from urllib.parse import urlsplit
+
 from dotenv import load_dotenv
 from langchain.chat_models import init_chat_model
+from langchain_core.messages import AIMessage, BaseMessage
 from langgraph.graph import END, START, StateGraph
-from typing_extensions import NotRequired, TypedDict
-from langchain_core.messages import BaseMessage
 from langgraph.graph.message import add_messages
-from langchain_core.messages import AIMessage
-import json
+from requests.exceptions import RequestException
 from tavily import TavilyClient
-
+from tavily import errors as tavily_errors
+from typing_extensions import NotRequired, TypedDict
 
 load_dotenv(Path(__file__).with_name(".env"))
-logger = logging.getLogger(__name__)
 
-
-def log_failure(node, error, *, recovered=False):
-    # Exception text, frame locals and source lines may contain secrets or user input.
-    frames = [
-        f"{Path(frame.f_code.co_filename).name}:{line} in {frame.f_code.co_name}"
-        for frame, line in traceback.walk_tb(error.__traceback__)
-    ]
-    status = getattr(error, "status_code", None)
-    logger.log(
-        logging.WARNING if recovered else logging.ERROR,
-        "AI Council node=%s error=%s http_status=%s recovered=%s trace=%s",
-        node, type(error).__name__, status if isinstance(status, int) else "-",
-        recovered, " -> ".join(frames),
-    )
-
-
-def log_node_errors(node):
-    @wraps(node)
-    def run(state):
-        try:
-            return node(state)
-        except Exception as error:
-            log_failure(node.__name__, error)
-            raise
-
-    return run
+DEBATER_MODEL = "qwen/qwen3.7-flash"
+JUDGE_MODEL = "deepseek/deepseek-v4.1-flash-1214"
+MAX_SEARCHES_PER_SIDE = 2
+MIN_ROUNDS = 5
+MAX_ROUNDS = 8
 
 
 class Research(TypedDict):
@@ -160,12 +136,12 @@ and round totals as proof of viability. Do not summarize the debate turn by turn
 """
 
 
-def get_model():
+def get_model(model_id: str):
     return init_chat_model(
-        "deepseek-v4.1-flash",
+        model_id,
         model_provider="openai",
-        base_url="https://co.agentrouter.org/v1",
-        api_key=os.environ["AGENTROUTER_API_KEY"],
+        base_url="https://api.aicredits.in/v1",
+        api_key=os.environ["AICREDITS_API_KEY"],
     )
 
 
@@ -173,10 +149,10 @@ def search(previous: Research | None, query: str, prefix: str) -> Research:
     # Copy before appending. Source IDs stay stable for the entire debate.
     prior = previous or {"queries": [], "sources": [], "notes": []}
     query = " ".join(query.split())[:380]
-    if not query or len(prior["queries"]) >= 2 or any(
-        set(re.findall(r"\w+", q.casefold())) == set(re.findall(r"\w+", query.casefold()))
-        for q in prior["queries"]
-    ):
+    if not query or len(prior["queries"]) >= MAX_SEARCHES_PER_SIDE:
+        return prior
+    words = set(re.findall(r"\w+", query.casefold()))
+    if any(set(re.findall(r"\w+", q.casefold())) == words for q in prior["queries"]):
         return prior
 
     sources = list(prior["sources"])
@@ -190,8 +166,15 @@ def search(previous: Research | None, query: str, prefix: str) -> Research:
         response = TavilyClient(api_key=api_key).search(
             query=query, search_depth="basic", max_results=4, include_answer=False
         )
-    except Exception as error:
-        log_failure("research_for" if prefix == "F" else "research_against", error, recovered=True)
+    except (
+        RequestException,
+        json.JSONDecodeError,
+        tavily_errors.BadRequestError,
+        tavily_errors.ForbiddenError,
+        tavily_errors.InvalidAPIKeyError,
+        tavily_errors.TimeoutError,
+        tavily_errors.UsageLimitExceededError,
+    ):
         notes.append("Web search failed. No evidence added.")
         return updated
 
@@ -215,13 +198,11 @@ def search(previous: Research | None, query: str, prefix: str) -> Research:
     return updated
 
 
-@log_node_errors
 def research_for(state: State):
     topic = state["conflict"][:290]
     return {"for_research": search(None, f"{topic} local demand bookings customer prices competitors", "F")}
 
 
-@log_node_errors
 def research_against(state: State):
     topic = state["conflict"][:290]
     return {"against_research": search(None, f"{topic} local operating costs rent constraints seasonality", "A")}
@@ -231,15 +212,16 @@ def split_search(text: str, research: Research):
     point, _, query = text.strip().rpartition("\nSEARCH:")
     if not point.strip():
         return text.strip(), ""
-    return point.strip(), query.strip()[:350] if len(research["queries"]) < 2 else ""
+    if len(research["queries"]) >= MAX_SEARCHES_PER_SIDE:
+        return point.strip(), ""
+    return point.strip(), query.strip()[:350]
 
 
 def source_context(research: Research):
-    available = len(research["queries"]) < 2
+    available = len(research["queries"]) < MAX_SEARCHES_PER_SIDE
     return json.dumps({"own_research": research, "search_available": available}, ensure_ascii=False)
 
 
-@log_node_errors
 def case_for(state: JudgeState):
     own = search(state["for_research"], state.get("for_query", ""), "F")
     text = f"Pitch: {state['conflict']}\n{source_context(own)}"
@@ -247,7 +229,7 @@ def case_for(state: JudgeState):
         text += f"\nPrevious objection: {state['case_against']}"
     text += "\nPrior points: " + json.dumps([r["for"] for r in state.get("rulings", [])])
 
-    reply = get_model().invoke([
+    reply = get_model(DEBATER_MODEL).invoke([
         ("system", CASE_FOR_PROMPT),
         ("human", text),
     ])
@@ -256,14 +238,13 @@ def case_for(state: JudgeState):
             "messages": [AIMessage(content=point)]}
 
 
-@log_node_errors
 def case_against(state: JudgeState):
     own = search(state["against_research"], state.get("against_query", ""), "A")
     text = f"Pitch: {state['conflict']}\n{source_context(own)}"
     text += f"\nFor's point: {state['case_for']}"
     text += "\nPrior counters: " + json.dumps([r["against"] for r in state.get("rulings", [])])
 
-    reply = get_model().invoke([
+    reply = get_model(DEBATER_MODEL).invoke([
         ("system", CASE_AGAINST_PROMPT),
         ("human", text),
     ])
@@ -278,6 +259,7 @@ def format_verdict(report: dict, state: JudgeState) -> str:
     sources = {s["id"]: s for side in ("for_research", "against_research")
                for s in state[side]["sources"]}
     cited = set()
+
     def citation(match):
         key = match.group(1)
         if key not in sources:
@@ -303,11 +285,27 @@ def format_verdict(report: dict, state: JudgeState) -> str:
     return "\n".join(lines)
 
 
-@log_node_errors
+def parse_judge_reply(text: str) -> dict:
+    # Some models wrap the JSON in a Markdown code block.
+    raw = text.strip()
+    if raw.startswith("```"):
+        raw = raw.partition("\n")[2].removesuffix("```").strip()
+    result = json.loads(raw)
+    if not isinstance(result, dict):
+        raise ValueError("The judge must return a JSON object.")
+    if result.get("winner") not in ("for", "against", "neither"):
+        raise ValueError("Invalid winner.")
+    reason = result.get("reason")
+    if not isinstance(reason, str) or not reason.strip():
+        raise ValueError("The judge must explain the ruling.")
+    return result
+
+
 def judge(state: JudgeState):
     history = state["rulings"]
-    can_finish = len(history) + 1 >= 5
-    must_finish = len(history) + 1 >= 8
+    round_number = len(history) + 1
+    can_finish = round_number >= MIN_ROUNDS
+    must_finish = round_number >= MAX_ROUNDS
     exchange = {
         "conflict": state["conflict"],
         "research": {"advocate": state["for_research"], "challenger": state["against_research"]},
@@ -319,38 +317,20 @@ def judge(state: JudgeState):
         ],
         "verdict_allowed": can_finish,
     }
-    reply = get_model().invoke([
+    reply = get_model(JUDGE_MODEL).invoke([
         ("system", JUDGE_PROMPT),
         ("human", json.dumps(exchange, ensure_ascii=False)),
     ])
-    raw = (reply.text or "").strip()
-    if raw.startswith("```"):
-        lines = raw.splitlines()
-        if lines and lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        raw = "\n".join(lines).strip()
-    if not raw:
-        raise ValueError("The judge returned an empty response.")
-    result = json.loads(raw)
-    if not isinstance(result, dict):
-        raise ValueError("The judge must return a JSON object.")
-
-    winner = result.get("winner")
-    reason = result.get("reason")
+    result = parse_judge_reply(reply.text)
+    winner = result["winner"]
     report = result.get("verdict")
 
-    if winner not in ("for", "against", "neither"):
-        raise ValueError("Invalid winner.")
-    if not isinstance(reason, str) or not reason.strip():
-        raise ValueError("The judge must explain the ruling.")
     verdict = ""
     recommendation = report.get("recommendation") if isinstance(report, dict) else None
     if can_finish and isinstance(recommendation, str) and recommendation.strip():
         verdict = format_verdict(report, state)
     elif must_finish:
-        verdict = "Inconclusive. The judge did not produce a complete assessment after eight rounds."
+        verdict = f"Inconclusive. The judge did not produce a complete assessment after {MAX_ROUNDS} rounds."
 
     score_for = state["score_for"]
     score_against = state["score_against"]
@@ -363,22 +343,20 @@ def judge(state: JudgeState):
         "for": state["case_for"],
         "against": state["case_against"],
         "winner": winner,
-        "reason": reason.strip(),
+        "reason": result["reason"].strip(),
     }
     return {
         "score_for": score_for,
         "score_against": score_against,
         "rulings": history + [ruling],
-        "verdict": verdict.strip() if can_finish else "",
+        "verdict": verdict,
     }
 
 
-@log_node_errors
 def after_judge(state: JudgeState):
     return END if state["verdict"] else "case_for"
 
 
-#Initializing The Graph
 builder = StateGraph(JudgeState)
 builder.add_node("research_for", research_for)
 builder.add_node("research_against", research_against)
@@ -386,7 +364,6 @@ builder.add_node("case_for", case_for)
 builder.add_node("case_against", case_against)
 builder.add_node("judge", judge)
 
-# GRAPH
 builder.add_edge(START, "research_for")
 builder.add_edge(START, "research_against")
 builder.add_edge(["research_for", "research_against"], "case_for")
