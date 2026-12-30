@@ -1,11 +1,20 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
+from app.database import create_tables
 from app.routes import router
 
-app = FastAPI(title="AI Council")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    create_tables()
+    yield
+
+
+app = FastAPI(title="AI Council", lifespan=lifespan)
 app.include_router(router)
 
 

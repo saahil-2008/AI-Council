@@ -113,6 +113,10 @@ dialog[open] {animation:arrive .22s ease-out}
 .open small,#empty,#storageNote {color:var(--muted);font-size:14px}
 #empty {padding:30px 0;text-align:center}
 #storageNote {margin-top:14px}
+#legacy {font-size:14px;color:var(--cream);margin-top:14px}
+#summaryScore {text-align:center;font:24px var(--serif);margin:0 auto 24px}
+#summaryScore span:first-child {color:var(--sage)}
+#summaryScore span:last-child {color:var(--coral)}
 @keyframes arrive {from {opacity:0;transform:translateY(6px)} to {opacity:1;transform:none}}
 @keyframes drift {to {transform:rotate(7deg)}}
 @keyframes sweep {from {background-position:170% 0} to {background-position:-70% 0}}
@@ -212,6 +216,7 @@ dialog[open] {animation:arrive .22s ease-out}
   <section id="debate" aria-labelledby="question" hidden>
     <div id="status" class="meta"></div>
     <h1 id="question" class="copy" tabindex="-1" dir="auto"></h1>
+    <p id="summaryScore" hidden></p>
     <div id="latest"></div>
     <section id="verdict" hidden><h2 class="label">Final verdict</h2><p class="copy" dir="auto"></p></section>
     <details id="earlier" hidden>
@@ -231,7 +236,8 @@ dialog[open] {animation:arrive .22s ease-out}
   <div class="dialogHead"><h2 id="historyTitle">History</h2><button id="close" aria-label="Close history" class="icon"><svg aria-hidden="true"><use href="#x"/></svg></button></div>
   <div id="list"></div>
   <p id="empty">No completed debates yet.</p>
-  <p id="storageNote" hidden>History is only available in this tab.</p>
+  <p id="storageNote" role="status" hidden></p>
+  <button id="legacy" hidden>Import old browser summaries</button>
 </dialog>
 <template id="round">
   <div class="columns">
@@ -256,7 +262,7 @@ const input = $('#prompt'), debate = $('#debate'), library = $('#library');
 const localFile = location.protocol === 'file:';
 const endpoint = localFile ? 'http://127.0.0.1:8000/debate' : '/debate';
 const storageKey = 'ai-council.history.v1';
-let records = [], controller = null, question = '';
+let controller = null, question = '', historyVersion = 0;
 
 function valid(data) {
   const string = value => typeof value === 'string';
@@ -266,21 +272,64 @@ function valid(data) {
     && data.rulings.every(r => r && [r.for, r.against, r.winner, r.reason].every(string)
       && r.for.trim() && r.against.trim());
 }
-try {
-  records = JSON.parse(localStorage.getItem(storageKey) || '[]')
-    .filter(item => item && typeof item.prompt === 'string' && Number.isFinite(item.time)
-      && Math.abs(item.time) < 8.64e15 && valid(item.data)).slice(0,30);
-} catch { $('#storageNote').hidden = false; }
-
-function persist() {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(records));
-    $('#storageNote').hidden = true;
-  } catch { $('#storageNote').hidden = false; }
+function scoreLine(item) {
+  if (item.score_for === item.score_against) return 'Tie';
+  return item.score_for > item.score_against ? 'Advocate wins on points' : 'Challenger wins on points';
 }
-function openHistory() {
+
+async function historyRequest(suffix = '', options = {}) {
+  const response = await fetch(new URL('/history' + suffix, new URL(endpoint,location.href)), {
+    cache:'no-store', ...options
+  });
+  if (!response.ok) throw new Error('History request failed');
+  return response.status === 204 ? null : response.json();
+}
+
+// Old browser data is only used for an explicit one-time import.
+function oldSummaries() {
+  try {
+    const old = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    return old.filter(i => i?.prompt && valid(i.data) && Number.isFinite(i.time)).map(i => ({
+      conflict:i.prompt, score_for:i.data.score_for, score_against:i.data.score_against,
+      verdict:i.data.verdict, created_at:new Date(i.time).toISOString().slice(0,19).replace('T',' ')
+    }));
+  } catch { return []; }
+}
+function historyNote(text) {
+  $('#storageNote').hidden = !text;
+  $('#storageNote').textContent = text;
+}
+$('#legacy').onclick = async () => {
+  if (!confirm('Import only questions, scores, dates and verdicts into SQLite? This will remove the old browser copies, including their round details.')) return;
+  $('#legacy').disabled = true;
+  try {
+    const original = localStorage.getItem(storageKey);
+    const items = oldSummaries();
+    if (!items.length) return;
+    await historyRequest('/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(items)});
+    if (localStorage.getItem(storageKey) === original) localStorage.removeItem(storageKey);
+    if (library.open) await openHistory();
+  } catch { historyNote('Import failed. Your browser history was kept.'); }
+  finally { $('#legacy').disabled = false; }
+};
+
+async function openHistory() {
+  const version = ++historyVersion;
   const list = $('#list');
   list.replaceChildren();
+  $('#empty').hidden = true;
+  $('#legacy').hidden = !oldSummaries().length;
+  historyNote('Loading history…');
+  if (!library.open) library.showModal();
+  let records;
+  try {
+    records = await historyRequest();
+  } catch {
+    if (version === historyVersion) historyNote('Could not load saved debates. Check the server and reopen History.');
+    return;
+  }
+  if (version !== historyVersion) return;
+  historyNote('');
   $('#empty').hidden = records.length > 0;
   records.forEach((item, index) => {
     const entry = document.createElement('div');
@@ -289,32 +338,39 @@ function openHistory() {
     open.className = 'open';
     const title = document.createElement('span');
     title.dir = 'auto';
-    title.textContent = item.prompt;
-    open.title = item.prompt;
+    title.textContent = item.conflict;
+    open.title = item.conflict;
     const date = document.createElement('small');
-    date.textContent = new Date(item.time).toLocaleString(undefined, {dateStyle:'medium', timeStyle:'short'});
+    const stamp = new Date(item.created_at.replace(' ','T')+'Z');
+    date.textContent = stamp.toLocaleDateString() + ' · ' + scoreLine(item) + ' · ' + item.score_for + '–' + item.score_against;
     open.append(title,date);
     open.onclick = () => {
       library.close();
       stopWaiting();
-      navigate('/debate', {recordTime:item.time});
-      question = item.prompt;
-      show('complete',item.data);
+      showSummary(item);
     };
     const remove = $('#close').cloneNode(true);
     remove.removeAttribute('id');
     remove.title = 'Delete debate';
-    remove.setAttribute('aria-label','Delete debate: ' + item.prompt.slice(0,80));
-    remove.onclick = () => {
-      records.splice(index,1);
-      persist();
-      openHistory();
+    remove.setAttribute('aria-label','Delete debate: ' + item.conflict.slice(0,80));
+    remove.onclick = async () => {
+      if (!confirm('Delete this saved debate?')) return;
+      remove.disabled = true;
+      try {
+        await historyRequest('/'+item.id,{method:'DELETE'});
+      } catch {
+        remove.disabled = false;
+        historyNote('Could not delete this debate.');
+        return;
+      }
+      if (history.state?.debateId === item.id) compose('');
+      if (!library.open) return;
+      await openHistory();
       (list.children[index]?.lastChild || list.lastChild?.lastChild || $('#close')).focus();
     };
     entry.append(open,remove);
     list.append(entry);
   });
-  if (!library.open) library.showModal();
 }
 $('#history').onclick = openHistory;
 $('#close').onclick = () => library.close();
@@ -348,22 +404,38 @@ function navigate(path, state = {}) {
   else history.pushState(state, '', path);
 }
 
-function restoreScreen() {
+function showSummary(item) {
+  navigate('/debate', {debateId:item.id});
+  question = item.conflict;
+  show('summary',item);
+}
+
+async function restoreScreen() {
   stopWaiting();
   if (location.pathname !== '/debate') {
     compose(input.value);
     return;
   }
-
-  // Opening the URL directly uses the latest saved result. Never repeat a POST.
-  const id = history.state?.recordTime;
-  const saved = id === undefined ? records[0] : records.find(item => item.time === id);
-  question = saved?.prompt || '';
-  if (saved) {
-    history.replaceState({recordTime:saved.time}, '', '/debate');
-    show('complete', saved.data);
-  } else {
-    show('empty');
+  const id = history.state?.debateId;
+  const request = new AbortController();
+  controller = request;
+  question = '';
+  show('loading');
+  $('#status').textContent = 'Loading history…';
+  try {
+    const records = await historyRequest('', {signal:request.signal});
+    if (controller !== request) return;
+    const saved = id === undefined ? records[0] : records.find(item => item.id === id);
+    if (saved) showSummary(saved);
+    else show('empty');
+  } catch {
+    if (controller === request) {
+      show('empty');
+      $('#status').textContent = 'History unavailable';
+      $('#question').textContent = 'Could not load saved debates';
+    }
+  } finally {
+    if (controller === request) controller = null;
   }
 }
 
@@ -433,7 +505,7 @@ function show(state,data,message) {
   const empty = state === 'empty';
   document.title = 'Debate · AI Council';
   $('#askRow').hidden = !empty;
-  const count = data?.rulings.length || 0;
+  const count = data?.rulings?.length || 0;
   const first = debate.hidden;
   debate.hidden = false;
   $('#compose').hidden = true;
@@ -443,6 +515,15 @@ function show(state,data,message) {
   title.classList.toggle('long', question.length > 125 || question.split('\n').length > 3);
   $('#status').textContent = empty ? 'Council ready' : waiting ? 'Awaiting the council' : failed ? 'Debate unavailable'
     : count ? 'Debate complete  ·  Round ' + count : 'Debate complete';
+  const summary = $('#summaryScore');
+  summary.hidden = state !== 'summary';
+  if (!summary.hidden) {
+    $('#status').textContent = scoreLine(data);
+    const a = document.createElement('span'), b = document.createElement('span');
+    a.textContent = 'Advocate ' + data.score_for;
+    b.textContent = 'Challenger ' + data.score_against;
+    summary.replaceChildren(a,'   ·   ',b);
+  }
   $('#announce').textContent = failed ? message : $('#status').textContent;
   $('#cancelRow').hidden = !waiting;
   $('#error').hidden = !failed;
@@ -483,7 +564,7 @@ async function submit() {
   if (controller || !question) return;
   const request = new AbortController();
   controller = request;
-  navigate('/debate', {recordTime:null});
+  navigate('/debate', {debateId:null});
   show('waiting');
   let message = 'Couldn’t reach the council. Check that the server is running.';
   try {
@@ -504,10 +585,7 @@ async function submit() {
     const data = await response.json();
     if (controller !== request) return;
     if (!valid(data)) { show('failed',null,message); return; }
-    records.unshift({prompt:question, time:Date.now(), data});
-    records.length = Math.min(records.length,30);
-    persist();
-    navigate('/debate', {recordTime:records[0].time});
+    navigate('/debate', {debateId:data.id});
     show('complete',data);
   } catch {
     if (controller === request) show('failed',null,message);

@@ -2,6 +2,7 @@
 from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import re
 import json
 import sys
 import threading
@@ -38,15 +39,26 @@ class Frontend(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed():
             return
+        if self.path == "/history":
+            self.forward()
+            return
         if self.path.split("?", 1)[0] not in ("/", "/index.html", "/debate"):
             self.reply(404)
             return
         self.reply(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
 
+    def do_DELETE(self):
+        if not self.allowed():
+            return
+        if self.headers.get("Origin") != URL or not re.fullmatch(r"/history/[0-9]+", self.path):
+            self.reply(403)
+            return
+        self.forward()
+
     def do_POST(self):
         if not self.allowed():
             return
-        if self.path != "/debate":
+        if self.path not in ("/debate", "/history/import"):
             self.reply(404)
             return
         if self.headers.get("Origin") != URL:
@@ -61,6 +73,9 @@ class Frontend(BaseHTTPRequestHandler):
                 self.reply(413)
                 return
             payload = json.loads(self.rfile.read(size))
+            if self.path == "/history/import":
+                self.forward(payload)
+                return
             question = payload.get("conflict") if isinstance(payload, dict) else None
             if not isinstance(question, str) or not question.strip():
                 self.reply(422)
@@ -69,13 +84,16 @@ class Frontend(BaseHTTPRequestHandler):
             self.reply(400)
             return
 
+        self.forward({"conflict": question})
+
+    def forward(self, payload=None):
         upstream = HTTPConnection(HOST, 8000, timeout=600)
         try:
-            upstream.request("POST", "/debate", json.dumps({"conflict": question}),
+            upstream.request(self.command, self.path, json.dumps(payload) if payload is not None else None,
                              {"Content-Type": "application/json"})
             response = upstream.getresponse()
-            if response.status == 200:
-                self.reply(200, response.read())
+            if response.status in (200, 204):
+                self.reply(response.status, response.read())
             else:
                 self.reply(response.status if 400 <= response.status <= 599 else 502)
         except TimeoutError:
