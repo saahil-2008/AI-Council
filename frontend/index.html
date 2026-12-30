@@ -122,7 +122,6 @@ dialog[open] {animation:arrive .22s ease-out}
 .open small,#empty,#storageNote {color:var(--muted);font-size:14px}
 #empty {padding:30px 0;text-align:center}
 #storageNote {margin-top:14px}
-#legacy {font-size:14px;color:var(--cream);margin-top:14px}
 #summaryScore {text-align:center;font:24px var(--serif);margin:0 auto 24px}
 #summaryScore span:first-child {color:var(--sage)}
 #summaryScore span:last-child {color:var(--coral)}
@@ -246,7 +245,6 @@ dialog[open] {animation:arrive .22s ease-out}
   <div id="list"></div>
   <p id="empty">No completed debates yet.</p>
   <p id="storageNote" role="status" hidden></p>
-  <button id="legacy" hidden>Import old browser summaries</button>
 </dialog>
 <template id="round">
   <div class="columns">
@@ -270,7 +268,6 @@ const $ = selector => document.querySelector(selector);
 const input = $('#prompt'), debate = $('#debate'), library = $('#library');
 const localFile = location.protocol === 'file:';
 const endpoint = localFile ? 'http://127.0.0.1:8000/debate' : '/debate';
-const storageKey = 'ai-council.history.v1';
 let controller = null, question = '', historyVersion = 0;
 
 function valid(data) {
@@ -294,40 +291,15 @@ async function historyRequest(suffix = '', options = {}) {
   return response.status === 204 ? null : response.json();
 }
 
-// Old browser data is only used for an explicit one-time import.
-function oldSummaries() {
-  try {
-    const old = JSON.parse(localStorage.getItem(storageKey) || '[]');
-    return old.filter(i => i?.prompt && valid(i.data) && Number.isFinite(i.time)).map(i => ({
-      conflict:i.prompt, score_for:i.data.score_for, score_against:i.data.score_against,
-      verdict:i.data.verdict, created_at:new Date(i.time).toISOString().slice(0,19).replace('T',' ')
-    }));
-  } catch { return []; }
-}
 function historyNote(text) {
   $('#storageNote').hidden = !text;
   $('#storageNote').textContent = text;
 }
-$('#legacy').onclick = async () => {
-  if (!confirm('Import only questions, scores, dates and verdicts into SQLite? This will remove the old browser copies, including their round details.')) return;
-  $('#legacy').disabled = true;
-  try {
-    const original = localStorage.getItem(storageKey);
-    const items = oldSummaries();
-    if (!items.length) return;
-    await historyRequest('/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(items)});
-    if (localStorage.getItem(storageKey) === original) localStorage.removeItem(storageKey);
-    if (library.open) await openHistory();
-  } catch { historyNote('Import failed. Your browser history was kept.'); }
-  finally { $('#legacy').disabled = false; }
-};
-
 async function openHistory() {
   const version = ++historyVersion;
   const list = $('#list');
   list.replaceChildren();
   $('#empty').hidden = true;
-  $('#legacy').hidden = !oldSummaries().length;
   historyNote('Loading history…');
   if (!library.open) library.showModal();
   let records;

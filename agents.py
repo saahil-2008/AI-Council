@@ -285,19 +285,25 @@ def format_verdict(report: dict, state: JudgeState) -> str:
     return "\n".join(lines)
 
 
-def parse_judge_reply(text: str) -> dict:
+def parse_judge_reply(text: str) -> dict | None:
     # Some models wrap the JSON in a Markdown code block.
     raw = text.strip()
     if raw.startswith("```"):
         raw = raw.partition("\n")[2].removesuffix("```").strip()
-    result = json.loads(raw)
+    try:
+        result = json.loads(raw)
+    except json.JSONDecodeError:
+        return None
     if not isinstance(result, dict):
-        raise ValueError("The judge must return a JSON object.")
-    if result.get("winner") not in ("for", "against", "neither"):
-        raise ValueError("Invalid winner.")
+        return None
+    winner = result.get("winner")
     reason = result.get("reason")
-    if not isinstance(reason, str) or not reason.strip():
-        raise ValueError("The judge must explain the ruling.")
+    if not isinstance(winner, str) or not isinstance(reason, str):
+        return None
+    result["winner"] = winner.strip().lower()
+    result["reason"] = reason.strip()
+    if result["winner"] not in ("for", "against", "neither") or not result["reason"]:
+        return None
     return result
 
 
@@ -321,7 +327,11 @@ def judge(state: JudgeState):
         ("system", JUDGE_PROMPT),
         ("human", json.dumps(exchange, ensure_ascii=False)),
     ])
-    result = parse_judge_reply(reply.text)
+    result = parse_judge_reply(reply.text) or {
+        "winner": "neither",
+        "reason": "The judge returned an invalid ruling, so this round was left unscored.",
+        "verdict": None,
+    }
     winner = result["winner"]
     report = result.get("verdict")
 
@@ -343,7 +353,7 @@ def judge(state: JudgeState):
         "for": state["case_for"],
         "against": state["case_against"],
         "winner": winner,
-        "reason": result["reason"].strip(),
+        "reason": result["reason"],
     }
     return {
         "score_for": score_for,

@@ -63,20 +63,5 @@ def delete_debate(debate_id: int):
         return cursor.rowcount == 1
 
 
-def import_summaries(items):
-    # Keep the original dates. Repeating an import skips matching entries.
-    with closing(get_connection()) as conn, conn:
-        for item in items:
-            conn.execute("""
-                INSERT INTO debates (conflict, score_for, score_against, verdict, created_at)
-                SELECT ?, ?, ?, ?, ?
-                WHERE NOT EXISTS (
-                    SELECT 1 FROM debates WHERE conflict = ? AND created_at = ?
-                )
-            """, (item.conflict, item.score_for, item.score_against, item.verdict,
-                  item.created_at, item.conflict, item.created_at))
-        return conn.total_changes
-
-
 if __name__ == "__main__":
     create_tables()

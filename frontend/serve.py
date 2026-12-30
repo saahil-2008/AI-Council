@@ -58,7 +58,7 @@ class Frontend(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed():
             return
-        if self.path not in ("/debate", "/history/import"):
+        if self.path != "/debate":
             self.reply(404)
             return
         if self.headers.get("Origin") != URL:
@@ -73,9 +73,6 @@ class Frontend(BaseHTTPRequestHandler):
                 self.reply(413)
                 return
             payload = json.loads(self.rfile.read(size))
-            if self.path == "/history/import":
-                self.forward(payload)
-                return
             question = payload.get("conflict") if isinstance(payload, dict) else None
             if not isinstance(question, str) or not question.strip():
                 self.reply(422)
