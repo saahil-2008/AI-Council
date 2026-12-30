@@ -39,7 +39,3 @@ def remove_debate(debate_id: int):
     if not database.delete_debate(debate_id):
         raise HTTPException(status_code=404, detail="Debate not found")
 
-
-@router.post("/history/import")
-def import_history(items: list[DebateSummary]):
-    return {"imported": database.import_summaries(items)}
