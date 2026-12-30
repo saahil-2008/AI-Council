@@ -164,7 +164,7 @@ def get_model():
     return init_chat_model(
         "deepseek-v4.1-flash",
         model_provider="openai",
-        base_url="https://agentrouter.org/v1",
+        base_url="https://co.agentrouter.org/v1",
         api_key=os.environ["AGENTROUTER_API_KEY"],
     )
 
