@@ -56,6 +56,14 @@ textarea::placeholder {color:#c2c1c1;opacity:1}
 .enter {animation:arrive .38s ease-out}
 .meta {display:flex;align-items:center;justify-content:center;gap:14px;font-size:21px;color:var(--sage);font-weight:450;min-height:24px}
 .meta::before {content:"";width:8px;height:8px;background:var(--sage);border-radius:50%}
+#roundTransition {
+  position:sticky;bottom:16px;z-index:1;display:flex;align-items:center;justify-content:center;
+  gap:12px;width:fit-content;max-width:100%;margin:20px auto 0;padding:11px 18px;
+  border:1px solid var(--line);border-radius:24px;background:#202022;color:var(--sage);
+  font-size:16px;line-height:1.4;text-align:center;animation:arrive .24s ease-out
+}
+#roundTransition::before {content:"";flex:none;width:8px;height:8px;border-radius:50%;background:currentColor;animation:breathe 1.3s ease-in-out infinite}
+#latest.roundStart {animation:arrive .24s ease-out}
 .waiting .meta::before {animation:breathe 1.8s ease-in-out infinite}
 .failed .meta {color:var(--coral)}
 .failed .meta::before {background:var(--coral)}
@@ -229,6 +237,7 @@ dialog[open] {animation:arrive .22s ease-out}
     <h1 id="question" class="copy" tabindex="-1" dir="auto"></h1>
     <p id="summaryScore" hidden></p>
     <div id="latest"></div>
+    <div id="roundTransition" aria-hidden="true" hidden></div>
     <section id="verdict" hidden><h2 class="label">Final verdict</h2><div id="assessment" dir="auto"></div></section>
     <details id="earlier" hidden>
       <summary>Previous rounds<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></summary>
@@ -377,7 +386,9 @@ input.onkeydown = e => {
   }
 };
 window.addEventListener('resize',() => { if (!$('#compose').hidden) updateInput(); });
+let resume = null;
 function stopWaiting() {
+  resume = null;
   controller?.abort();
   controller = null;
 }
@@ -438,7 +449,7 @@ function compose(value) {
 }
 $('#ask').onclick = $('#new').onclick = () => compose('');
 $('#cancel').onclick = $('#edit').onclick = () => compose(question);
-$('#retry').onclick = submit;
+$('#retry').onclick = () => submit(resume);
 $('#form').onsubmit = e => {
   e.preventDefault();
   if (!input.value.trim() || controller) return;
@@ -596,6 +607,8 @@ function show(state,data,message) {
     link.textContent = 'open the local app';
     $('#reason').append(' Run Start Council.cmd, then ',link,'.');
   }
+  $('#roundTransition').hidden = true;
+  $('#latest').classList.remove('roundStart');
   $('#latest').replaceChildren();
   $('#latest').setAttribute('aria-busy',String(waiting));
   if (empty) {
@@ -644,10 +657,25 @@ async function readDebate(response, request, progress) {
         const update = JSON.parse(line);
         let status;
         switch (update.type) {
+          case 'continue':
+            return {checkpoint:update.checkpoint};
+          case 'finalizing':
+            status = 'Reviewing all rounds for the final verdict';
+            break;
           case 'research':
             status = 'Researching both sides';
             break;
           case 'delta': {
+            if (update.agent === 'final_verdict') {
+              if (activeAgent !== update.agent) {
+                activeAgent = update.agent;
+                $('#verdict').hidden = false;
+                output = document.createElement('p');
+                $('#assessment').replaceChildren(output);
+              }
+              output.append(update.text);
+              continue;
+            }
             const field = {case_for:'for', case_against:'against', judge:'reason'}[update.agent];
             if (!field || !update.text) continue;
             if (activeAgent !== update.agent) {
@@ -655,6 +683,7 @@ async function readDebate(response, request, progress) {
               if (field === 'for') rounds.push({});
               rounds.at(-1)[field] = update.text;
               show('waiting', progress);
+              if (field === 'for' && rounds.length > 1) $('#latest').classList.add('roundStart');
               output = $('#latest').querySelector({for:'.side:first-child .argument',
                 against:'.side:last-child .argument', reason:'.ruling'}[field]);
               const role = {for:'Advocate responding', against:'Challenger responding',
@@ -680,7 +709,9 @@ async function readDebate(response, request, progress) {
             rounds[rounds.length - 1] = update.ruling;
             progress.score_for = update.score_for;
             progress.score_against = update.score_against;
-            status = 'Round ' + rounds.length + ' scored';
+            status = update.next_round
+              ? 'Round ' + update.next_round + ' / Advocate preparing'
+              : 'Finalizing verdict';
             break;
           case 'complete':
             return update.data;
@@ -689,6 +720,12 @@ async function readDebate(response, request, progress) {
         }
         activeAgent = output = null;
         show('waiting', progress);
+        if (update.type === 'ruling' && update.next_round) {
+          // Keep the scored exchange readable until the next argument arrives.
+          const transition = $('#roundTransition');
+          transition.textContent = 'Round ' + update.next_round + ' has started / Advocate preparing';
+          transition.hidden = false;
+        }
         $('#announce').textContent = $('#status').textContent = status;
       }
     }
@@ -697,42 +734,53 @@ async function readDebate(response, request, progress) {
   }
 }
 
-async function submit() {
+async function submit(saved = null) {
   if (controller || !question) return;
   const request = new AbortController();
   controller = request;
+  resume = null;
   navigate('/debate', {debateId:null});
-  show('waiting');
-  const progress = {live:true, rulings:[], score_for:0, score_against:0, verdict:''};
+  const progress = saved?.progress ?? {live:true, rulings:[], score_for:0, score_against:0, verdict:''};
+  let checkpoint = saved?.checkpoint ?? null;
+  let lastComplete = saved;
+  show('waiting', progress);
   let message = 'Couldn’t reach the council. Check that the server is running.';
   try {
-    const response = await fetch(endpoint,{
-      method:'POST', headers:{'Content-Type':'application/json', Accept:'application/x-ndjson'},
-      body:JSON.stringify({conflict:question}), signal:request.signal,
-      credentials:'same-origin', redirect:'error'
-    });
-    if (controller !== request) return;
-    if (!response.ok) {
-      if (response.status === 504) message = 'The council took too long to respond.';
-      else if (response.status === 422) message = 'The council couldn’t accept this question.';
-      else if (response.status !== 502) message = 'The debate couldn’t be completed (HTTP ' + response.status + ').';
-      show('failed',null,message);
-      return;
-    }
-    message = 'The council returned an incomplete response.';
-    const data = await readDebate(response, request, progress);
-    if (controller !== request) return;
+    let data;
+    do {
+      const response = await fetch(endpoint,{
+        method:'POST', headers:{'Content-Type':'application/json', Accept:'application/x-ndjson'},
+        body:JSON.stringify({conflict:question, stepped:true, checkpoint}), signal:request.signal,
+        credentials:'same-origin', redirect:'error'
+      });
+      if (controller !== request) return;
+      if (!response.ok) {
+        if (response.status === 400 && checkpoint) {
+          lastComplete = null;
+          message = 'This session expired. Retry to start a new debate.';
+        } else if (response.status === 504) message = 'This step took too long.';
+        else if (response.status === 422) message = 'The council couldn’t accept this question.';
+        else message = 'The debate couldn’t be completed (HTTP ' + response.status + ').';
+        throw new Error(message);
+      }
+      message = 'The council returned an incomplete response.';
+      data = await readDebate(response, request, progress);
+      if (controller !== request) return;
+      checkpoint = data?.checkpoint;
+      if (checkpoint) lastComplete = {checkpoint, progress:structuredClone(progress)};
+    } while (checkpoint);
     if (!valid(data)) throw new Error('Invalid response');
     navigate('/debate', {debateId:data.id});
     show('complete',data);
   } catch {
     if (controller === request) {
       request.abort();
+      resume = lastComplete;
       if (progress.rulings.length) {
         const last = progress.rulings.at(-1);
         last.against ??= 'No response received.';
         if (!last.winner) Object.assign(last, {winner:'Unscored.', reason:'Round interrupted.'});
-        show('failed',progress,'The debate stopped early. Partial results are shown below the question.');
+        show('failed',progress,resume ? 'This step stopped. Retry to resume from the last completed round.' : message);
       } else show('failed',null,message);
     }
   } finally {

@@ -81,7 +81,7 @@ class Frontend(BaseHTTPRequestHandler):
             self.reply(400)
             return
 
-        self.forward({"conflict": question})
+        self.forward({k: payload[k] for k in ("conflict", "stepped", "checkpoint") if k in payload})
 
     def forward(self, payload=None):
         upstream = HTTPConnection(HOST, 8000, timeout=600)
