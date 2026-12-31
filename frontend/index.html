@@ -74,7 +74,10 @@ textarea::placeholder {color:#c2c1c1;opacity:1}
 .judge .label {color:#e8caf6;letter-spacing:.085em;font-size:17px;min-height:28px}
 .judge svg {width:35px;height:32px;stroke-width:1.35}
 .ruling {font:400 clamp(19px,2.15vw,23px)/1.47 var(--serif)}
-.ruling strong {font-weight:inherit}
+.ruling strong {font-weight:600}
+.counterpoints {margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font:400 16px/1.55 system-ui;color:var(--cream)}
+.counterpoints ul {margin:5px 0 0;padding-left:20px}
+.counterpoints li + li {margin-top:5px}
 #verdict {padding:34px 3% 0}
 #verdict .label {color:#c3c2bd;font-size:15px}
 #verdict p {font:400 clamp(21px,1.8vw,26px)/1.5 var(--serif);letter-spacing:-.015em;margin-top:12px}
@@ -259,7 +262,7 @@ dialog[open] {animation:arrive .22s ease-out}
   </div>
   <section class="judge">
     <h2 class="label"><svg aria-hidden="true"><use href="#scales"/></svg>Judge’s ruling</h2>
-    <p class="ruling copy" dir="auto"></p>
+    <div class="ruling copy" dir="auto"></div>
   </section>
 </template>
 <script>
@@ -486,6 +489,19 @@ function roundView(r, scores) {
   win.textContent = resultLabel(r.winner);
   const ruling = view.querySelector('.ruling');
   ruling.append(win,win.textContent && r.reason.trim() ? ' ' : '',r.reason.trim());
+  if (r.counterpoints && ['for','against'].includes(r.winner)) {
+    const note = document.createElement('div');
+    note.className = 'counterpoints';
+    note.textContent = r.winner === 'for' ? 'Risks raised by the Challenger' : 'Benefits identified by the Advocate';
+    const list = document.createElement('ul');
+    for (const point of r.counterpoints.split('\n').filter(Boolean)) {
+      const item = document.createElement('li');
+      item.textContent = point;
+      list.append(item);
+    }
+    note.append(list);
+    ruling.append(note);
+  }
   if (!ruling.textContent) view.querySelector('.judge').remove();
   return view;
 }
