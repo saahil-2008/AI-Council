@@ -472,6 +472,10 @@ function roundView(r, scores) {
           continue;
         }
       }
+      if (el.classList.contains('ruling') && r?.reason) {
+        el.textContent = r.reason;
+        continue;
+      }
       const bars = document.createElement('div');
       bars.className = 'skeleton';
       bars.setAttribute('aria-hidden','true');
@@ -626,6 +630,7 @@ async function readDebate(response, request, progress) {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';
   const rounds = progress.rulings;
+  let activeAgent, output;
   try {
     while (true) {
       const {value, done} = await reader.read();
@@ -642,8 +647,29 @@ async function readDebate(response, request, progress) {
           case 'research':
             status = 'Researching both sides';
             break;
+          case 'delta': {
+            const field = {case_for:'for', case_against:'against', judge:'reason'}[update.agent];
+            if (!field || !update.text) continue;
+            if (activeAgent !== update.agent) {
+              activeAgent = update.agent;
+              if (field === 'for') rounds.push({});
+              rounds.at(-1)[field] = update.text;
+              show('waiting', progress);
+              output = $('#latest').querySelector({for:'.side:first-child .argument',
+                against:'.side:last-child .argument', reason:'.ruling'}[field]);
+              const role = {for:'Advocate responding', against:'Challenger responding',
+                reason:'Judge reviewing'}[field];
+              $('#announce').textContent = $('#status').textContent = 'Round ' + rounds.length + ' / ' + role;
+            } else {
+              rounds.at(-1)[field] += update.text;
+              output.firstChild.appendData(update.text);
+              if (field !== 'reason' && rounds.at(-1)[field].length > 210) output.classList.add('long');
+            }
+            continue;
+          }
           case 'case_for':
-            rounds.push({for:update.text});
+            if (!rounds.length || rounds.at(-1).winner) rounds.push({});
+            rounds.at(-1).for = update.text;
             status = 'Round ' + rounds.length + ' / Challenger responding';
             break;
           case 'case_against':
@@ -661,6 +687,7 @@ async function readDebate(response, request, progress) {
           default:
             throw new Error('Debate failed');
         }
+        activeAgent = output = null;
         show('waiting', progress);
         $('#announce').textContent = $('#status').textContent = status;
       }

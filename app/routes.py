@@ -41,7 +41,11 @@ def stream_debate(initial_state):
     result = None
     stage = "research"
     try:
-        for updates in graph.stream(initial_state, {"recursion_limit": 60}, stream_mode="updates"):
+        config = {"recursion_limit": 60, "configurable": {"live_text": True}}
+        for mode, updates in graph.stream(initial_state, config, stream_mode=["custom", "updates"]):
+            if mode == "custom":
+                yield event("delta", **updates)
+                continue
             for stage, update in updates.items():
                 if stage in ("case_for", "case_against"):
                     yield event(stage, text=update[stage])
