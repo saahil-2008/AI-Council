@@ -87,8 +87,23 @@ class Frontend(BaseHTTPRequestHandler):
         upstream = HTTPConnection(HOST, 8000, timeout=600)
         try:
             upstream.request(self.command, self.path, json.dumps(payload) if payload is not None else None,
-                             {"Content-Type": "application/json"})
+                             {"Content-Type": "application/json",
+                              "Accept": self.headers.get("Accept", "application/json")})
             response = upstream.getresponse()
+            if response.status == 200 and response.headers.get_content_type() == "application/x-ndjson":
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                try:
+                    while chunk := response.read1(8192):
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                except (OSError, HTTPException):
+                    pass  # The browser detects a missing completion event.
+                return
             if response.status in (200, 204):
                 self.reply(response.status, response.read())
             else:

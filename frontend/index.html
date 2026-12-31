@@ -459,8 +459,16 @@ function roundView(r, scores) {
       el.setAttribute('aria-label','Score ' + el.textContent);
     });
   }
-  if (!r) {
+  if (!r?.winner) {
     for (const el of view.querySelectorAll('.argument,.ruling')) {
+      if (el.classList.contains('argument') && r) {
+        const text = el === view.querySelector('.argument') ? r.for : r.against;
+        if (text) {
+          el.textContent = text;
+          el.classList.toggle('long', text.length > 210);
+          continue;
+        }
+      }
       const bars = document.createElement('div');
       bars.className = 'skeleton';
       bars.setAttribute('aria-hidden','true');
@@ -575,11 +583,11 @@ function show(state,data,message) {
     for (const el of view.querySelectorAll('.argument,.ruling')) el.textContent = '—';
     $('#latest').append(view);
   }
-  if (waiting) $('#latest').append(roundView());
+  if (waiting && !count) $('#latest').append(roundView());
   if (count) $('#latest').append(roundView(data.rulings[count-1],data));
   $('#verdict').hidden = !data?.verdict.trim();
   renderVerdict(data?.verdict?.trim() || '');
-  $('#earlier').open = false;
+  if (!data?.live) $('#earlier').open = false;
   $('#earlier').hidden = count < 2;
   const rounds = $('#rounds');
   rounds.replaceChildren();
@@ -591,19 +599,72 @@ function show(state,data,message) {
     past.append(label,roundView(data.rulings[i]));
     rounds.append(past);
   }
+  if (data?.live) return;
   if (!library.open) title.focus({preventScroll:true});
   window.scrollTo(0,0);
 }
+async function readDebate(response, request, progress) {
+  if (!response.headers.get('content-type')?.includes('application/x-ndjson')) {
+    return response.json();
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  const rounds = progress.rulings;
+  try {
+    while (true) {
+      const {value, done} = await reader.read();
+      if (controller !== request) return;
+      if (done) throw new Error('Stream interrupted');
+      buffer += value;
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const update = JSON.parse(line);
+        let status;
+        switch (update.type) {
+          case 'research':
+            status = 'Researching both sides';
+            break;
+          case 'case_for':
+            rounds.push({for:update.text});
+            status = 'Round ' + rounds.length + ' / Challenger responding';
+            break;
+          case 'case_against':
+            rounds.at(-1).against = update.text;
+            status = 'Round ' + rounds.length + ' / Judge reviewing';
+            break;
+          case 'ruling':
+            rounds[rounds.length - 1] = update.ruling;
+            progress.score_for = update.score_for;
+            progress.score_against = update.score_against;
+            status = 'Round ' + rounds.length + ' scored';
+            break;
+          case 'complete':
+            return update.data;
+          default:
+            throw new Error('Debate failed');
+        }
+        show('waiting', progress);
+        $('#announce').textContent = $('#status').textContent = status;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function submit() {
   if (controller || !question) return;
   const request = new AbortController();
   controller = request;
   navigate('/debate', {debateId:null});
   show('waiting');
+  const progress = {live:true, rulings:[], score_for:0, score_against:0, verdict:''};
   let message = 'Couldn’t reach the council. Check that the server is running.';
   try {
     const response = await fetch(endpoint,{
-      method:'POST', headers:{'Content-Type':'application/json'},
+      method:'POST', headers:{'Content-Type':'application/json', Accept:'application/x-ndjson'},
       body:JSON.stringify({conflict:question}), signal:request.signal,
       credentials:'same-origin', redirect:'error'
     });
@@ -616,13 +677,21 @@ async function submit() {
       return;
     }
     message = 'The council returned an incomplete response.';
-    const data = await response.json();
+    const data = await readDebate(response, request, progress);
     if (controller !== request) return;
-    if (!valid(data)) { show('failed',null,message); return; }
+    if (!valid(data)) throw new Error('Invalid response');
     navigate('/debate', {debateId:data.id});
     show('complete',data);
   } catch {
-    if (controller === request) show('failed',null,message);
+    if (controller === request) {
+      request.abort();
+      if (progress.rulings.length) {
+        const last = progress.rulings.at(-1);
+        last.against ??= 'No response received.';
+        if (!last.winner) Object.assign(last, {winner:'Unscored.', reason:'Round interrupted.'});
+        show('failed',progress,'The debate stopped early. Partial results are shown below the question.');
+      } else show('failed',null,message);
+    }
   } finally {
     if (controller === request) controller = null;
   }
